@@ -78,10 +78,17 @@ def render_sessions_export(sessions: Iterable[Dict[str, Any]], *, fmt: str = "js
 
 def export_record_count(sessions: Iterable[Dict[str, Any]], *, only: Optional[str] = None) -> Tuple[int, str]:
     """Return ``(count, noun)`` for status messages after an export."""
-    session_list = list(sessions)
     if normalize_export_only(only) == "user-prompts":
-        return sum(1 for _ in iter_user_prompt_records(session_list)), "prompt"
-    return len(session_list), "session"
+        # Count the same eligible rows without rendering timestamps or content.
+        return sum(
+            1
+            for session in sessions
+            for message in (session.get("messages") or [])
+            if isinstance(message, dict) and message.get("role") == "user"
+        ), "prompt"
+    if isinstance(sessions, (list, tuple)):
+        return len(sessions), "session"
+    return sum(1 for _ in sessions), "session"
 
 
 def iter_user_prompt_records(sessions: Iterable[Dict[str, Any]]) -> Iterator[Dict[str, Any]]:
