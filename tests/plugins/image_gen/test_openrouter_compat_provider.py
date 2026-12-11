@@ -788,10 +788,29 @@ class TestImageApiSurface:
         from plugins.image_gen.openrouter import _IMAGE_API_MODELS, _build_providers
 
         by_name = {p.name: p for p in _build_providers()}
-        openrouter_ids = {m["id"] for m in by_name["openrouter"].list_models()}
-        nous_ids = {m["id"] for m in by_name["nous"].list_models()}
+        # Exercise a deterministic partial live catalog without provider credentials or network.
+        live = [{"id": "test/live-image-model", "display": "Live", "strengths": "test"}]
+        with patch.object(by_name["openrouter"], "_image_api_live_models", return_value=[]), \
+             patch.object(by_name["openrouter"], "_live_models", return_value=live), \
+             patch.object(by_name["nous"], "_live_models", return_value=live):
+            openrouter_ids = {m["id"] for m in by_name["openrouter"].list_models()}
+            nous_ids = {m["id"] for m in by_name["nous"].list_models()}
         assert set(_IMAGE_API_MODELS) <= openrouter_ids
-        assert not (set(_IMAGE_API_MODELS) & nous_ids)
+        assert "test/live-image-model" in openrouter_ids
+        assert nous_ids == {"test/live-image-model"}
+
+    def test_offline_catalog_preserves_chat_defaults(self):
+        from plugins.image_gen.openrouter import (
+            DEFAULT_MODEL, _FALLBACK_MODEL, _IMAGE_API_MODELS, _build_providers,
+        )
+
+        provider = {p.name: p for p in _build_providers()}["openrouter"]
+        with patch.object(provider, "_image_api_live_models", return_value=[]), \
+             patch.object(provider, "_live_models", return_value=[]):
+            ids = [m["id"] for m in provider.list_models()]
+        assert {DEFAULT_MODEL, _FALLBACK_MODEL} <= set(ids)
+        assert set(_IMAGE_API_MODELS) <= set(ids)
+        assert len(ids) == len(set(ids))
 
 
 
