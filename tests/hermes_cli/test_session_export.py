@@ -95,6 +95,25 @@ def test_export_record_count_switches_unit_for_prompt_only_exports():
     )
 
 
+def test_export_record_count_does_not_render_content(monkeypatch):
+    import hermes_cli.session_export as export
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("counting must not render prompt contents")
+
+    monkeypatch.setattr(export, "_message_text", unexpected)
+    monkeypatch.setattr(export, "_format_timestamp", unexpected)
+    session = _sample_session()
+    session["messages"].extend([None, 7, {}, {"role": "user", "content": None}])
+    assert export.export_record_count(iter([session, {"messages": None}]), only="prompts") == (3, "prompt")
+
+
+def test_export_record_count_handles_one_shot_iterables_and_empty_sessions():
+    assert export_record_count(iter([{}, {}])) == (2, "session")
+    assert export_record_count(iter([]), only="user-prompts") == (0, "prompt")
+    assert export_record_count(iter([])) == (0, "session")
+
+
 def test_sessions_export_cli_prompt_only_stdout(monkeypatch, capsys):
     import hermes_cli.main as main_mod
     import hermes_state
