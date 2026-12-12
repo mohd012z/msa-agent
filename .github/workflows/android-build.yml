@@ -1,3 +1,4 @@
+# Trigger the first repository-local MSA staging build after CI registration.
 name: MSA Native Android APK
 run-name: MSA Native ARM64 - d842088
 on:
