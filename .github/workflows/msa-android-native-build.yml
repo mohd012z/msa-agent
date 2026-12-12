@@ -1,17 +1,8 @@
-# MSA Android build trigger
 name: MSA native Android staging APK
 on:
-  # Build only on the authorized MSA staging branch; avoid duplicate PR runs.
-  push:
-    branches:
-      - 'staging/msa-unified-rea-perf-20261212'
-    paths:
-      - 'mobile/android/**'
-      - '.github/workflows/msa-android-native-build.yml'
-  workflow_dispatch:
+  workflow_call:
     inputs:
       kleidiai:
-        description: Experimental KleidiAI build (requires its pinned dependency)
         type: boolean
         default: false
 permissions:
@@ -32,6 +23,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
@@ -91,7 +85,7 @@ jobs:
           name: msa-android-arm64-staging
           path: /tmp/msa-artifact/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
       - name: Retain failed build diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
