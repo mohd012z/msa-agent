@@ -7,6 +7,10 @@ past that); see the **routing table** at the end and read the area file before e
 
 **Never give up on the right solution.**
 
+## MSA — Mandatory REA for technical work
+
+MSA remains the product name; preserve Hermes compatibility. For authorized technical diagnosis, repair and improvement, use REA: trace the actual architecture and data flow, establish the root cause or acceptance contract, plan a scoped change, verify the original case and adjacent behavior, and retain verified evidence. Use `skills/software-development/msa-rea/SKILL.md` and `docs/msa/rea-workflow.md`. Scale effort to the task; reuse existing debugging and delegation machinery. Preserve all permissions, profile isolation, resource limits, RM0 and staging-only constraints. Never claim unexecuted tests or agents; report blockers and unknowns. No automatic merge or deployment.
+
 ## What Hermes Is
 
 Hermes is a personal AI agent that runs the same agent core across a CLI, a messaging
