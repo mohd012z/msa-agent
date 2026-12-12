@@ -40,6 +40,35 @@ final class RuntimePolicy {
         String[] words=text.toLowerCase(java.util.Locale.ROOT).split("\\s+");
         return words.length>=24 && new java.util.HashSet<>(java.util.Arrays.asList(words)).size()<=3;
     }
+    // Mobile adaptation of desktop turn_overflow: only retry a typed context rejection.
+    // Keep system and current user bytes unchanged. Remove complete oldest pairs from
+    // temporary context, never from SQLite. The caller retains the same native deadline.
+    interface Inference { byte[] generate(byte[][] messages); }
+    record ContextResult(Result result, int droppedTurns) {}
+    static ContextResult recoverContext(byte[][] messages, java.util.function.BooleanSupplier cancelled,
+                                        Inference inference) throws CharacterCodingException {
+        if(messages==null || messages.length<2 || messages.length>10 || messages.length%2!=0)
+            throw new IllegalArgumentException("BAD_MESSAGES");
+        byte[][] current=messages.clone();
+        int dropped=0;
+        while(true){
+            if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();
+            byte[] raw;
+            try { raw=inference.generate(current); }
+            catch(IllegalStateException e){
+                if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                if(!"CONTEXT_LIMIT".equals(e.getMessage()) || current.length==2)throw e;
+                byte[][] next=new byte[current.length-2][];
+                next[0]=current[0];
+                System.arraycopy(current,3,next,1,current.length-3);
+                current=next;
+                dropped++;
+                continue;
+            }
+            if(cancelled.getAsBoolean())throw new java.util.concurrent.CancellationException();
+            return new ContextResult(decode(raw),dropped);
+        }
+    }
     static boolean probePassed(Result r) { return r != null && !r.limited() && r.text().strip().equals("OK"); }
     static boolean ggufMagic(byte[] b) { return b != null && b.length>=4 && b[0]=='G' && b[1]=='G' && b[2]=='U' && b[3]=='F'; }
     static boolean modelFits(long bytes,long available) { return bytes>0 && bytes<=MAX_MODEL_BYTES && available>512L*1024*1024 && bytes<=available-512L*1024*1024; }
