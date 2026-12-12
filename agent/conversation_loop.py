@@ -266,7 +266,11 @@ def _continuation_overlap_length(previous: str, continuation: str) -> int:
     if len(previous) < _MIN_CONTINUATION_OVERLAP or len(continuation) < _MIN_CONTINUATION_OVERLAP:
         return 0
 
-    prefix_lengths = [0] * len(continuation)
+    # No overlap can exceed either fragment; bound both KMP inputs.
+    limit = min(len(previous), len(continuation))
+    previous = previous[-limit:]
+    continuation = continuation[:limit]
+    prefix_lengths = [0] * limit
     matched = 0
     for index in range(1, len(continuation)):
         while matched and continuation[index] != continuation[matched]:

@@ -326,9 +326,18 @@ def apply_anthropic_cache_control(
         breakpoints_used = _apply_system_cache_markers(messages[0], marker, static_system_prefix,
                                                        native_anthropic=native_anthropic)
 
-    non_sys = [i for i, m in enumerate(messages) if m.get("role") != "system"
-               and _can_carry_marker(m, native_anthropic=native_anthropic, tool_part_markers=tool_part_markers)]
-    for idx in non_sys[-(4 - breakpoints_used):]:
+    # Only the last 2–4 eligible messages can carry breakpoints.
+    remaining = 4 - breakpoints_used
+    non_sys = []
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i]
+        if m.get("role") != "system" and _can_carry_marker(
+            m, native_anthropic=native_anthropic, tool_part_markers=tool_part_markers
+        ):
+            non_sys.append(i)
+            if len(non_sys) == remaining:
+                break
+    for idx in reversed(non_sys):
         messages[idx] = copy.deepcopy(messages[idx])
         _apply_cache_marker(messages[idx], marker, native_anthropic=native_anthropic, tool_part_markers=tool_part_markers)
 

@@ -1,0 +1,18 @@
+name: MSA Native ARM64 APK (staging)
+on:
+  push:
+    branches:
+      - 'staging/msa-unified-rea-perf-20261212'
+    paths:
+      - 'mobile/android/**'
+      - '.github/workflows/msa-android-native-build.yml'
+      - '.github/workflows/android-hybrid.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'mohd012z/msa-agent' && github.ref == 'refs/heads/staging/msa-unified-rea-perf-20261212'
+    uses: ./.github/workflows/msa-android-native-build.yml
+    with:
+      kleidiai: false
