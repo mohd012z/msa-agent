@@ -252,6 +252,32 @@ def test_loop_cap_zero_disables_and_junk_falls_back():
     assert LoopCapConfig.from_mapping({"max_subagents": "nope"}).max_subagents == LoopCapConfig().max_subagents
 
 
+def test_subagent_batch_cannot_exceed_remaining_cap():
+    controller = ToolCallGuardrailController(
+        ToolCallGuardrailConfig(
+            hard_stop_enabled=False,
+            loop_caps=LoopCapConfig(max_subagents=4),
+        )
+    )
+    blocked = controller.before_call("delegate_task", {"tasks": [{}, {}, {}, {}, {}]})
+    assert blocked.action == "block"
+    assert blocked.code == "loop_subagent_cap"
+    assert "only 4 remain" in blocked.message
+    assert controller._turn_subagent_count == 0
+
+    controller.reset_for_turn()
+    assert controller.before_call("delegate_task", {"tasks": [{}, {}, {}]}).allows_execution
+    blocked = controller.before_call("delegate_task", {"tasks": [{}, {}]})
+    assert blocked.code == "loop_subagent_cap"
+    assert controller._turn_subagent_count == 3
+
+    controller.reset_for_turn()
+    assert controller.before_call("delegate_task", {"tasks": [{}, {}, {}, {}]}).allows_execution
+    assert controller.before_call("delegate_task", {}).action == "block"
+    for action in ("list", "steer", "stop"):
+        assert controller.before_call("delegate_task", {"action": action}).allows_execution
+
+
 def test_web_search_cap_blocks_after_limit_regardless_of_hard_stop():
     # Loop caps fire even with hard_stop_enabled=False (the per-turn loop
     # detector's flag). Each distinct query avoids the loop detector so we know
