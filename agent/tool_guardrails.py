@@ -555,7 +555,16 @@ class ToolCallGuardrailController:
         cap_field, count_attr, code = spec
         cap, count = getattr(self.config.loop_caps, cap_field), getattr(self, count_attr)
         increment = 1 if tool_name == "web_search" else (_subagent_spawn_count(args) if cap else 0)
-        if increment and cap and count >= cap:
+        if increment and cap and count + increment > cap:
+            if count < cap:
+                return self._decide(
+                    "block", code, tool_name, count, signature, cap=cap,
+                    message=(
+                        f"Blocked {tool_name}: requested {increment} slots but only "
+                        f"{cap - count} remain in this turn (limit {cap}). "
+                        "Finish with existing results or report the limit."
+                    ),
+                )
             return self._decide("block", code, tool_name, count, signature, cap=cap)
         setattr(self, count_attr, count + increment)
         return None
