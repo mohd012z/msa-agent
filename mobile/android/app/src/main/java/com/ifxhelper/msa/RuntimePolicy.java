@@ -21,10 +21,24 @@ final class RuntimePolicy {
     static Result decode(byte[] result) throws CharacterCodingException {
         if (result == null || result.length < 12 || result.length > 65548) throw new IllegalArgumentException("INVALID_RESULT");
         ByteBuffer b = ByteBuffer.wrap(result); int input=b.getInt(), output=b.getInt(), finish=b.getInt();
-        if (input <= 0 || input >= CONTEXT || output < 0 || output > OUTPUT || input+output >= CONTEXT || (finish != 0 && finish != 1)) throw new IllegalArgumentException("INVALID_COUNTERS");
+        if (input <= 0 || input >= CONTEXT || output <= 0 || output > OUTPUT || input+output >= CONTEXT || (finish != 0 && finish != 1)) throw new IllegalArgumentException("INVALID_COUNTERS");
         String s=strict(result,12).strip();
         if (s.isEmpty() || s.codePoints().noneMatch(Character::isLetterOrDigit)) throw new IllegalArgumentException("EMPTY_OUTPUT");
+        if (s.codePoints().anyMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t')) throw new IllegalArgumentException("INVALID_CONTROL");
+        if (structurallyBroken(s)) throw new IllegalArgumentException("QUALITY_REJECT");
         return new Result(s,input,output,finish==1);
+    }
+    // Structural detection only: never reject a language solely for its script.
+    // Reuses the fragment heuristic evaluated for LOLA; preserves normal code and diagrams.
+    private static boolean structurallyBroken(String text) {
+        var lines=text.lines().map(String::strip).filter(x->!x.isEmpty()).collect(java.util.stream.Collectors.toList());
+        long fragments=lines.stream().filter(x->x.length()<=4 && !x.startsWith("```") && x.codePoints().allMatch(c->".·…`：:，,".indexOf(c)>=0 || Character.isWhitespace(c))).count();
+        if(lines.size()>=3 && fragments>=2 && fragments*3>=lines.size())return true;
+        var longLines=lines.stream().filter(x->x.length()>=12).collect(java.util.stream.Collectors.toList());
+        var counts=new java.util.HashMap<String,Integer>();
+        for(String line:longLines){int n=counts.merge(line.toLowerCase(java.util.Locale.ROOT),1,Integer::sum);if(n>=4 && n*2>=longLines.size())return true;}
+        String[] words=text.toLowerCase(java.util.Locale.ROOT).split("\\s+");
+        return words.length>=24 && new java.util.HashSet<>(java.util.Arrays.asList(words)).size()<=3;
     }
     static boolean probePassed(Result r) { return r != null && !r.limited() && r.text().strip().equals("OK"); }
     static boolean ggufMagic(byte[] b) { return b != null && b.length>=4 && b[0]=='G' && b[1]=='G' && b[2]=='U' && b[3]=='F'; }

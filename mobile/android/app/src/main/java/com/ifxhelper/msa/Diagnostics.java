@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Fixed numeric fields only: no prompts, answer text, paths or exception messages. */
 final class Diagnostics {
-    enum Event { BOOT, IMPORT_OK, IMPORT_FAIL, LOAD_OK, LOAD_FAIL, GENERATE_OK, GENERATE_FAIL, PROBE_PASS, PROBE_FAIL, CANCEL }
+    enum Event { BOOT, IMPORT_OK, IMPORT_FAIL, LOAD_OK, LOAD_FAIL, GENERATE_OK, GENERATE_FAIL, QUALITY_REJECT, PROBE_PASS, PROBE_FAIL, CANCEL }
     private static final int LIMIT=32768;
     static synchronized void record(Context c,Event e,long a,long b,long d) {
         try {
