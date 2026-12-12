@@ -53,15 +53,24 @@ def _priced_prefix_fingerprint(messages: List[Dict[str, Any]], base_count: int) 
     """
     if base_count <= 0 or len(messages) < base_count:
         return None
-    fps = []
-    for msg in messages[:base_count]:
-        fp = message_fingerprint(msg)
-        if not fp:
-            return None
-        role = msg.get("role") if isinstance(msg, dict) else None
-        fps.append((role, fp))
-    raw = json.dumps(fps, separators=(",", ":"), ensure_ascii=True)
-    return hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()
+    # Stream the exact same JSON array into the digest in bounded chunks.
+    # Preserve persisted anchor hashes across versions; never skip prefix rows.
+    digest = hashlib.sha256()
+    digest.update(b"[")
+    for start in range(0, base_count, 256):
+        fps = []
+        for msg in messages[start:min(start + 256, base_count)]:
+            fp = message_fingerprint(msg)
+            if not fp:
+                return None
+            role = msg.get("role") if isinstance(msg, dict) else None
+            fps.append((role, fp))
+        if start:
+            digest.update(b",")
+        raw = json.dumps(fps, separators=(",", ":"), ensure_ascii=True)
+        digest.update(raw[1:-1].encode("utf-8", "replace"))
+    digest.update(b"]")
+    return digest.hexdigest()
 
 
 def capture_usage_anchor(prompt_tokens: Any, completion_tokens: Any, messages: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
