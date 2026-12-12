@@ -123,13 +123,14 @@ def check_skills_requirements() -> bool:
     return True  # always available: the directory is created on first use
 
 
-def _get_category_from_path(skill_path: Path) -> Optional[str]:
+def _get_category_from_path(skill_path: Path, *, dirs_to_check: Optional[List[Path]] = None) -> Optional[str]:
     """``~/.hermes/skills/mlops/axolotl/SKILL.md`` -> ``"mlops"``; active profile dir first
     (respects test monkeypatching), then skills.external_dirs."""
-    dirs_to_check = [_skills_dir()]
-    with suppress(Exception):
-        from agent.skill_utils import get_external_skills_dirs
-        dirs_to_check.extend(get_external_skills_dirs())
+    if dirs_to_check is None:
+        dirs_to_check = [_skills_dir()]
+        with suppress(Exception):
+            from agent.skill_utils import get_external_skills_dirs
+            dirs_to_check.extend(get_external_skills_dirs())
     for skills_dir in dirs_to_check:
         with suppress(ValueError):
             if len(parts := skill_path.relative_to(skills_dir).parts) >= 3:
@@ -187,7 +188,7 @@ def _find_all_skills(*, skip_disabled: bool = False) -> List[Dict[str, Any]]:
     from agent.skill_utils import iter_project_skill_files, iter_skill_index_files
     cache_key = "with_disabled" if skip_disabled else "filtered"
     disabled = set() if skip_disabled else _get_disabled_skill_names()
-    project_dirs, dirs_to_scan, _ = _skill_search_dirs()
+    project_dirs, dirs_to_scan, active_skills_dir = _skill_search_dirs()
     signature = _skills_scan_signature(dirs_to_scan, disabled)
     now = time.monotonic()
     cached = _SKILLS_CACHE.get(cache_key)
@@ -195,6 +196,10 @@ def _find_all_skills(*, skip_disabled: bool = False) -> List[Dict[str, Any]]:
         # Shallow copies: callers mutate the returned dicts (web_server annotates
         # s["enabled"]/s["usage"]); handing out cached objects would poison the cache.
         return [dict(s) for s in cached[2]]
+    # Reuse this scan's local/external roots; project roots are not category roots.
+    category_dirs = [active_skills_dir] + [
+        d for d in dirs_to_scan[len(project_dirs):] if d != active_skills_dir
+    ]
     skills = []
     seen_names: set = set()
     for scan_dir in dirs_to_scan:  # project dirs go through the quarantine chokepoint
@@ -215,7 +220,7 @@ def _find_all_skills(*, skip_disabled: bool = False) -> List[Dict[str, Any]]:
                                         if ln and not ln.startswith("#")), description)
                 seen_names.add(name)
                 skills.append({"name": name, "description": _truncate_description(description),
-                               "category": _get_category_from_path(skill_md)})
+                               "category": _get_category_from_path(skill_md, dirs_to_check=category_dirs)})
             except (UnicodeDecodeError, PermissionError) as e:
                 logger.debug("Failed to read skill file %s: %s", skill_md, e)
             except Exception as e:
