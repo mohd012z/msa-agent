@@ -1,0 +1,99 @@
+name: MSA native Android staging APK
+on:
+  # A new workflow on staging can be exercised by an explicitly authorized PR update.
+  pull_request:
+    paths:
+      - 'mobile/android/**'
+      - '.github/workflows/msa-android-native-build.yml'
+  workflow_dispatch:
+    inputs:
+      kleidiai:
+        description: Experimental KleidiAI build (requires its pinned dependency)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Cancel superseded staging builds; no deployment.
+    concurrency:
+      group: msa-android-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Provision Android toolchain
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.13113456' 'cmake;3.31.6'
+          java -version
+          gradle --version
+          cat "$ANDROID_HOME/ndk/29.0.13113456/source.properties"
+          "$ANDROID_HOME/cmake/3.31.6/bin/cmake" --version
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Provision pinned inference source
+        run: |
+          set -euo pipefail
+          mkdir -p mobile/android/third_party/llama.cpp
+          git -C mobile/android/third_party/llama.cpp init
+          git -C mobile/android/third_party/llama.cpp fetch --depth=1 https://github.com/ggml-org/llama.cpp.git a48159cd9903ccaaa585f393ec086a0a921d89b5
+          git -C mobile/android/third_party/llama.cpp checkout --detach FETCH_HEAD
+          test "$(git -C mobile/android/third_party/llama.cpp rev-parse HEAD)" = a48159cd9903ccaaa585f393ec086a0a921d89b5
+      - name: JVM and C++ policy tests
+        working-directory: mobile/android
+        run: |
+          bash tests/run-host-tests.sh
+          python3 -m unittest discover -s tests -p test_verify_native_apk.py -v
+      - name: Build standalone MSA APK
+        working-directory: mobile/android
+        env:
+          KLEIDI: ${{ inputs.kleidiai }}
+        run: |
+          set -euo pipefail
+          flag=OFF
+          if [ "$KLEIDI" = true ]; then flag=ON; fi
+          gradle :app:assembleDebug --no-daemon --stacktrace -PmsaKleidiAI="$flag" 2>&1 | tee /tmp/msa-gradle-build.log
+      - name: Verify identity, native library, signature and permissions
+        run: |
+          set -euo pipefail
+          apk=mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          test -f "$apk"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt2" dump badging "$apk" > /tmp/msa-badging.txt
+          grep -F "package: name='com.ifxhelper.msa'" /tmp/msa-badging.txt
+          "$tools/aapt2" dump permissions "$apk" > /tmp/msa-permissions.txt
+          if grep -F 'android.permission.INTERNET' /tmp/msa-permissions.txt; then exit 1; fi
+          unzip -Z1 "$apk" > /tmp/msa-files.txt
+          grep -Fx 'lib/arm64-v8a/libmsa_native.so' /tmp/msa-files.txt
+          grep -Fx 'assets/MSA_REA_POLICY.md' /tmp/msa-files.txt
+          python3 mobile/android/tests/verify_native_apk.py "$apk"
+          mkdir -p /tmp/msa-artifact
+          cp "$apk" /tmp/msa-artifact/MSA-arm64-staging.apk
+          cp /tmp/msa-badging.txt /tmp/msa-permissions.txt /tmp/msa-artifact/
+          (cd /tmp/msa-artifact && sha256sum MSA-arm64-staging.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msa-android-arm64-staging
+          path: /tmp/msa-artifact/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain failed build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msa-build-failure-log
+          path: /tmp/msa-gradle-build.log
+          if-no-files-found: warn
+          retention-days: 7

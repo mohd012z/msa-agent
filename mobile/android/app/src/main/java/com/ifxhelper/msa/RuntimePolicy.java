@@ -1,0 +1,32 @@
+package com.ifxhelper.msa;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.CharacterCodingException;
+
+/** Bounded Android text-chat adapter. Does not authorize tools or claim factual verification. */
+final class RuntimePolicy {
+    static final int CONTEXT = 4096, OUTPUT = 384, MAX_INPUT_BYTES = 12000;
+    static final long MAX_MODEL_BYTES = 5L * 1024 * 1024 * 1024;
+    static final String SYSTEM = "You are MSA, a local text assistant. Answer in the user's language; use Malaysian Malay when appropriate. " +
+        "Follow the user's current instructions and relevant prior turns. For technical diagnosis use REA: trace, root cause, plan, repair, verify, learn. " +
+        "Separate facts, evidence, assumptions and unknowns. Never claim to have executed tools, read files or verified tests that are unavailable. " +
+        "Use tables or a plain-text flow diagram when useful. No network or executable tools are available in this mode.";
+    static byte[] utf8(String s) { return s.getBytes(StandardCharsets.UTF_8); }
+    static String strict(byte[] b, int offset) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(b,offset,b.length-offset)).toString();
+    }
+    record Result(String text, int inputTokens, int generated, boolean limited) {}
+    static Result decode(byte[] result) throws CharacterCodingException {
+        if (result == null || result.length < 12 || result.length > 65548) throw new IllegalArgumentException("INVALID_RESULT");
+        ByteBuffer b = ByteBuffer.wrap(result); int input=b.getInt(), output=b.getInt(), finish=b.getInt();
+        if (input <= 0 || input >= CONTEXT || output < 0 || output > OUTPUT || input+output >= CONTEXT || (finish != 0 && finish != 1)) throw new IllegalArgumentException("INVALID_COUNTERS");
+        String s=strict(result,12).strip();
+        if (s.isEmpty() || s.codePoints().noneMatch(Character::isLetterOrDigit)) throw new IllegalArgumentException("EMPTY_OUTPUT");
+        return new Result(s,input,output,finish==1);
+    }
+    static boolean probePassed(Result r) { return r != null && !r.limited() && r.text().strip().equals("OK"); }
+    static boolean ggufMagic(byte[] b) { return b != null && b.length>=4 && b[0]=='G' && b[1]=='G' && b[2]=='U' && b[3]=='F'; }
+    static boolean modelFits(long bytes,long available) { return bytes>0 && bytes<=MAX_MODEL_BYTES && available>512L*1024*1024 && bytes<=available-512L*1024*1024; }
+}
