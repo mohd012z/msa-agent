@@ -1,7 +1,9 @@
 name: MSA native Android staging APK
 on:
-  # A new workflow on staging can be exercised by an explicitly authorized PR update.
-  pull_request:
+  # Build only on the authorized MSA staging branch; avoid duplicate PR runs.
+  push:
+    branches:
+      - 'staging/msa-unified-rea-perf-20261212'
     paths:
       - 'mobile/android/**'
       - '.github/workflows/msa-android-native-build.yml'
