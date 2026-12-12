@@ -1,3 +1,4 @@
+# MSA Android build trigger
 name: MSA native Android staging APK
 on:
   # Build only on the authorized MSA staging branch; avoid duplicate PR runs.
