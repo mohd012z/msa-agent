@@ -18,8 +18,8 @@ android {
         applicationId = "com.ifxhelper.msa"
         minSdk = 33
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1-staging"
+        versionCode = 3
+        versionName = "0.1.2-staging"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += listOf("-DMSA_KLEIDIAI=${kleidi.get()}", "-DANDROID_STL=c++_shared") } }
     }

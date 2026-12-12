@@ -11,6 +11,8 @@ import java.util.List;
 
 final class History extends SQLiteOpenHelper {
     record Turn(String question, String answer, boolean limited) {}
+    record ModelHistory(String model, long count) {}
+    List<ModelHistory> groups(){ArrayList<ModelHistory> out=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT model,COUNT(*) FROM turns GROUP BY model ORDER BY MAX(id) DESC LIMIT 200",null)){while(c.moveToNext())out.add(new ModelHistory(c.getString(0),c.getLong(1)));}return out;}
     History(Context context) { super(context,"msa-chat.db",null,1); }
     public void onCreate(SQLiteDatabase db) { db.execSQL("CREATE TABLE turns(id INTEGER PRIMARY KEY, model TEXT NOT NULL, q TEXT NOT NULL, a TEXT NOT NULL, limited INTEGER NOT NULL)"); }
     public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { throw new IllegalStateException("Migration required"); }
