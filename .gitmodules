@@ -1,0 +1,3 @@
+[submodule "apps/hermes-mobile"]
+	path = apps/hermes-mobile
+	url = https://github.com/Lignari/hermes-mobile.git
