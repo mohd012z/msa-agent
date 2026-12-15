@@ -1,0 +1,72 @@
+name: Hermes Mobile staging APK
+on:
+  push:
+    branches: [feature/hermes-mobile]
+    paths:
+      - '.github/workflows/hermes-mobile-apk.yml'
+      - '.gitmodules'
+      - 'apps/hermes-mobile'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'mohd012z/msa-agent' && github.ref == 'refs/heads/feature/hermes-mobile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    concurrency:
+      group: hermes-mobile-staging
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify upstream revision
+        run: |
+          set -euo pipefail
+          test "$(git -C apps/hermes-mobile rev-parse HEAD)" = a33578c979b7649e2714332a6a67030e84994d8d
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Compile staging APK
+        working-directory: apps/hermes-mobile/android
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/hermes-mobile-build.log
+      - name: Verify APK and retain evidence
+        run: |
+          set -euo pipefail
+          apk=apps/hermes-mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p /tmp/hermes-mobile-artifact
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/hermes-mobile-artifact/signature.txt
+          "$tools/aapt2" dump badging "$apk" > /tmp/hermes-mobile-artifact/badging.txt
+          grep -F "package: name='org.hermesmobile.app.preview'" /tmp/hermes-mobile-artifact/badging.txt
+          cp "$apk" /tmp/hermes-mobile-artifact/MSA-Hermes-Mobile-preview.apk
+          printf 'msa=%s\nupstream=%s\n' "$GITHUB_SHA" "$(git -C apps/hermes-mobile rev-parse HEAD)" > /tmp/hermes-mobile-artifact/revisions.txt
+          (cd /tmp/hermes-mobile-artifact && sha256sum MSA-Hermes-Mobile-preview.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msa-hermes-mobile-preview
+          path: /tmp/hermes-mobile-artifact/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Unit tests
+        working-directory: apps/hermes-mobile/android
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hermes-mobile-diagnostics
+          path: |
+            /tmp/hermes-mobile-build.log
+            apps/hermes-mobile/android/app/build/test-results/
+          retention-days: 7
+          if-no-files-found: warn
