@@ -1,0 +1,3 @@
+[submodule "external-skills/cinematic-skill"]
+	path = external-skills/cinematic-skill
+	url = https://github.com/Moh4696/cinematic-skill.git
